@@ -1,4 +1,4 @@
-// Run rules for Doppel Dioramas: scoring, combos, hints, grades and achievements.
+// Run rules for Postcard Twins: scoring, combos, hints, grades and achievements.
 // Pure logic over tick counts (60 ticks = 1 second) — no clocks, no DOM.
 import { challengeFor, diffAt, quadrantOf, timeLimitFor } from './scenes.js';
 
@@ -8,14 +8,14 @@ export const FAST_FIND_TICKS = 5 * TICKS_PER_SECOND;
 export const FREEZE_TICKS = 10 * TICKS_PER_SECOND;
 export const BLITZ_CLEAR_BONUS_TICKS = 10 * TICKS_PER_SECOND;
 
-/** Daily mode: the seed day (1-30) also picks which world is on duty. */
+/** Daily mode: the seed day (1-30) also picks which postcard is on duty. */
 export function dailySceneIndex(day) {
-  return ((Math.max(1, Math.min(30, day)) - 1) % 18);
+  return ((Math.max(1, Math.min(30, day)) - 1) % 20);
 }
 
 export const MODES = [
-  { id: 'campaign', name: 'Campaign', blurb: '18 worlds, 54 stars & unlocks' },
-  { id: 'blitz', name: 'Blitz 90', blurb: '90 seconds, world after world' },
+  { id: 'campaign', name: 'Campaign', blurb: '20 postcards, 60 stars & stamps' },
+  { id: 'blitz', name: 'Blitz 90', blurb: '90 seconds, postcard after postcard' },
   { id: 'zen', name: 'Zen', blurb: 'No timer, pure hunting' },
   { id: 'daily', name: 'Daily Seed', blurb: 'A fresh layout for days 1-30' },
 ];
@@ -71,6 +71,7 @@ export function createRun(scene, mode, sceneIndex) {
     revealUntilTick: -1,
     finished: false,
     won: false,
+    wipeUsed: false,
     accuracy: 1,
     beatChallenge: false,
     events: [],
@@ -180,16 +181,20 @@ export function achievementsFor(run) {
   if (run.won && run.mode === 'blitz') earned.push('blitz-runner');
   if (run.won && run.sceneIndex >= 16) earned.push('sneaky-master');
   if (run.won && run.foundCount >= 14) earned.push('deep-hunter');
+  if (run.won && run.wipeUsed) earned.push('wipe-master');
+  if (run.won && run.mode === 'zen') earned.push('zen-hunter');
   return earned;
 }
 
 export const ACHIEVEMENTS = [
-  { id: 'eagle-eye', name: 'Eagle Eye', blurb: 'Clear a world with zero mistakes' },
-  { id: 'no-hint-hero', name: 'No-Hint Hero', blurb: 'Clear a world without hints' },
+  { id: 'eagle-eye', name: 'Eagle Eye', blurb: 'Clear a postcard with zero mistakes' },
+  { id: 'no-hint-hero', name: 'No-Hint Hero', blurb: 'Clear a postcard without hints' },
   { id: 'speedster', name: 'Speedster', blurb: 'Beat a level challenge target' },
   { id: 'combo-king', name: 'Combo King', blurb: 'Chain six fast finds' },
-  { id: 'blitz-runner', name: 'Blitz Runner', blurb: 'Clear a world in Blitz 90' },
-  { id: 'sneaky-master', name: 'Sneaky Master', blurb: 'Clear a Sneaky-5 world' },
+  { id: 'blitz-runner', name: 'Blitz Runner', blurb: 'Clear a postcard in Blitz 90' },
+  { id: 'sneaky-master', name: 'Sneaky Master', blurb: 'Clear a Sneaky-5 postcard' },
   { id: 'deep-hunter', name: 'Deep Hunter', blurb: 'Find 14 differences in one hunt' },
-  { id: 'world-tour', name: 'World Tour', blurb: 'Clear all eighteen dioramas' },
+  { id: 'wipe-master', name: 'Wipe Master', blurb: 'Clear a postcard with Wipe-Compare' },
+  { id: 'zen-hunter', name: 'Zen Hunter', blurb: 'Clear a postcard in Zen mode' },
+  { id: 'world-tour', name: 'Stamp Album', blurb: 'Collect all twenty postcard stamps' },
 ];

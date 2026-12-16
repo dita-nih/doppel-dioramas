@@ -1,4 +1,4 @@
-// Synthesised WebAudio sounds for Doppel Dioramas — no audio files needed.
+// Synthesised WebAudio sounds for Postcard Twins — no audio files needed.
 // Everything is guarded: a browser without audio simply plays silently.
 
 let context = null;

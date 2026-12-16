@@ -1,97 +1,124 @@
-// The World Map screen of Doppel Dioramas II: eighteen world nodes in a
-// winding campaign trail, each card showing its stars, lock state, Sneaky
-// meter, difference count and challenge target. Painted by screens.js
-// through drawWorldMap; hit rects return with the buttons it draws.
-import { SCENES, challengeFor, sneakyDots, sneakyFor, totalDifferences, totalStars } from './scenes.js';
+// The Postal Route screen of Postcard Twins: twenty postcard nodes on a
+// winding mail trail, each card showing its stars, collected stamp, lock
+// state, Sneaky meter, difference count and challenge target. Painted by
+// screens.js through drawMap; buttons returned here feed the input router.
+import { SCENES, challengeFor, sneakyDots, totalStamps } from './scenes.js';
 import { roundRect, verticalGradient } from './draw.js';
 
-/** Is this world still locked behind campaign progress? */
+/** A postcard is locked until the previous one is cleared. */
 export function isWorldLocked(game, sceneIndex) {
   return sceneIndex > game.progress.unlocked;
 }
 
-/** Stars earned across the whole campaign so far. */
+/** Campaign stars banked so far. */
 export function campaignStars(game) {
-  return game.progress.stars.reduce((sum, stars) => sum + (stars || 0), 0);
+  return game.progress.stars.reduce((sum, s) => sum + s, 0);
 }
 
-/** Worlds fully cleared (at least one star) so far. */
+/** Postcards cleared so far (each banks one stamp). */
 export function clearedWorldCount(game) {
-  return game.progress.stars.filter((stars) => stars > 0).length;
+  return game.progress.stars.filter((s) => s > 0).length;
 }
 
-/** One world node card: number, name, tag, stars or lock, Sneaky meter. */
+/** Stamps collected so far: one per cleared postcard. */
+export function collectedStamps(game) {
+  return clearedWorldCount(game);
+}
+
+/** One route node card: mini sky, name, stars, stamp, sneaky, challenge. */
 export function drawWorldNode(ctx, game, scene, index, x, y, w, h, ui) {
   const locked = isWorldLocked(game, index);
-  const selected = index === game.sceneIndex;
   const stars = game.progress.stars[index] || 0;
+  const challenge = challengeFor(index);
   ctx.save();
-  ctx.fillStyle = locked ? '#232336' : selected ? '#3d4370' : '#2e3357';
-  roundRect(ctx, x, y, w, h, 14);
+  ctx.fillStyle = locked ? '#232743' : '#fff8e7';
+  roundRect(ctx, x, y, w, h, 12);
   ctx.fill();
-  ctx.strokeStyle = selected ? '#ffd166' : locked ? '#3a3f5e' : '#565d8f';
-  ctx.lineWidth = selected ? 3.6 : 1.8;
+  ctx.strokeStyle = locked ? '#3d4370' : scene.accents[0];
+  ctx.lineWidth = 2.6;
   ctx.stroke();
-  // Accent ribbon in the world's own palette.
+  // Mini sky strip.
+  ctx.save();
+  roundRect(ctx, x + 6, y + 6, w - 12, 30, 8);
+  ctx.clip();
+  ctx.fillStyle = verticalGradient(ctx, y + 6, y + 36, scene.sky[0], scene.sky[1]);
+  ctx.fillRect(x + 6, y + 6, w - 12, 30);
   ctx.fillStyle = scene.accents[0];
-  roundRect(ctx, x, y, w, 10, 5);
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + 26, 11, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = locked ? '#8a8fa8' : '#ffffff';
-  ctx.textAlign = 'left';
-  ctx.font = `900 17px ${ui.font}`;
-  ctx.fillText(`${index + 1}. ${scene.name}`, x + 12, y + 32);
-  ctx.font = `12.5px ${ui.font}`;
-  ctx.globalAlpha = 0.9;
-  ctx.fillText(scene.tag, x + 12, y + 52);
-  ctx.fillText(`${scene.diffs} differences · challenge ${challengeFor(index).seconds}s @ 90%`, x + 12, y + 70);
-  ctx.globalAlpha = 1;
-  ctx.font = `900 13px ${ui.font}`;
-  ctx.fillStyle = sneakyFor(index) >= 4 ? '#ef476f' : '#ffd166';
-  ctx.fillText(`SNEAKY ${sneakyDots(index)}`, x + 12, y + 92);
-  ctx.font = `21px ${ui.font}`;
-  ctx.fillStyle = '#ffd166';
-  ctx.fillText(locked ? '🔒 LOCKED' : `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, x + 12, y + 122);
-  if (!locked && game.progress.best[index]) {
-    ctx.font = `12.5px ${ui.font}`;
-    ctx.fillStyle = '#cfd3ff';
-    ctx.textAlign = 'right';
-    ctx.fillText(`Best ${game.progress.best[index]}`, x + w - 12, y + 122);
+  ctx.restore();
+  ctx.fillStyle = locked ? '#8a90b8' : '#26304a';
+  ctx.font = `900 13.5px ${ui.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(locked ? '🔒 ' + scene.name : scene.name, x + w / 2, y + 48);
+  ctx.font = `bold 11px ${ui.font}`;
+  ctx.fillText(`${scene.diffs} diffs · ${sneakyDots(index)}`, x + w / 2, y + 64);
+  ctx.fillText(`Challenge ${challenge.seconds}s @ 90%`, x + w / 2, y + 79);
+  // Stars.
+  ctx.font = `16px ${ui.font}`;
+  ctx.fillStyle = '#ffb703';
+  ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), x + w / 2 - 14, y + 97);
+  // Stamp badge once cleared.
+  if (stars > 0) {
+    ctx.save();
+    ctx.translate(x + w - 34, y + 88);
+    ctx.rotate(0.14);
+    ctx.fillStyle = '#fffdf5';
+    ctx.fillRect(0, 0, 24, 28);
+    ctx.fillStyle = scene.accents[0];
+    ctx.fillRect(3, 3, 18, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 11px ${ui.font}`;
+    ctx.fillText(scene.name.charAt(0), 12, 12);
+    ctx.restore();
   }
   ctx.restore();
   return locked ? null : { x, y, w, h, action: 'level', value: index };
 }
 
-/** The full World Map: header totals, eighteen nodes, journal and back. */
+/** The full Postal Route screen: 20 nodes in two winding rows. */
 export function drawWorldMap(ctx, game, ui) {
-  ctx.fillStyle = verticalGradient(ctx, 0, ui.viewH, '#141428', '#232946');
+  const buttons = [];
+  ctx.fillStyle = verticalGradient(ctx, 0, ui.viewH, '#1d2440', '#2b3a67');
   ctx.fillRect(0, 0, ui.viewW, ui.viewH);
   ui.confetti(ctx, game.tick, 22);
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffd166';
-  ctx.font = `900 50px ${ui.font}`;
-  ctx.fillText('WORLD MAP', ui.viewW / 2, 62);
   ctx.fillStyle = '#ffffff';
-  ctx.font = `bold 19px ${ui.font}`;
-  ctx.fillText(
-    `Campaign stars: ${campaignStars(game)} / ${totalStars()} · ${clearedWorldCount(game)} of 18 worlds cleared · ${totalDifferences()} differences to hunt`,
-    ui.viewW / 2, 94,
-  );
+  ctx.font = `900 40px ${ui.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('POSTAL ROUTE', ui.viewW / 2, 44);
+  ctx.font = `bold 16px ${ui.font}`;
+  ctx.fillStyle = '#ffd166';
+  ctx.fillText(`★ ${campaignStars(game)} / 60 stars · ✉ ${collectedStamps(game)} / ${totalStamps()} stamps collected`, ui.viewW / 2, 78);
+  // Winding dashed trail behind the nodes.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,209,102,0.5)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.moveTo(70, 150);
+  ctx.bezierCurveTo(420, 110, 860, 210, 1210, 160);
+  ctx.bezierCurveTo(860, 300, 420, 380, 70, 430);
+  ctx.bezierCurveTo(420, 480, 860, 570, 1210, 520);
+  ctx.stroke();
   ctx.restore();
-  const buttons = [];
-  SCENES.forEach((scene, i) => {
-    const x = 32 + (i % 6) * 204;
-    const y = 118 + Math.floor(i / 6) * 168;
-    const button = drawWorldNode(ctx, game, scene, i, x, y, 190, 150, ui);
+  const cols = 5;
+  const cardW = 228;
+  const cardH = 108;
+  SCENES.forEach((scene, index) => {
+    const row = Math.floor(index / cols);
+    const colInRow = index % cols;
+    const col = row % 2 === 0 ? colInRow : cols - 1 - colInRow;
+    const x = 34 + col * (cardW + 16);
+    const y = 104 + row * (cardH + 34) + (col % 2) * 10;
+    const button = drawWorldNode(ctx, game, scene, index, x, y, cardW, cardH, ui);
     if (button) buttons.push(button);
   });
-  buttons.push({ ...ui.button(ctx, 330, 642, 300, 56, 'HUNT JOURNAL', 'Achievements & mutation guide', false), action: 'journal' });
-  buttons.push({ ...ui.button(ctx, 650, 642, 300, 56, 'BACK', '', true), action: 'cover' });
-  ctx.save();
-  ctx.fillStyle = '#cfd3ff';
-  ctx.font = `14px ${ui.font}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('Clear a world to unlock the next. Three stars need a clean, fast hunt — or beat the challenge target.', ui.viewW / 2, 736);
-  ctx.restore();
+  const back = ui.button(ctx, 24, 716, 180, 56, '← Cover', null, false);
+  buttons.push({ ...back, action: 'cover' });
+  const journal = ui.button(ctx, 1076, 716, 180, 56, 'Journal', null, false);
+  buttons.push({ ...journal, action: 'journal' });
   return buttons;
 }

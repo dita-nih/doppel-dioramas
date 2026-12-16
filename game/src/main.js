@@ -1,9 +1,9 @@
-// Doppel Dioramas boot and main loop: owns the game object, advances ticks,
+// Postcard Twins boot and main loop: owns the game object, advances ticks,
 // routes input to the rules in state.js and paints through screens.js.
 import { buildScene, SCENES } from './scenes.js';
 import { BLITZ_CLEAR_BONUS_TICKS, achievementsFor, createRun, dailySceneIndex, starsFor, tickRun, markAt, useHint } from './state.js';
 import { VIEW_H, VIEW_W, drawCover, drawHelp, drawJournal, drawMap, drawPause, drawPlay, drawWin } from './screens.js';
-import { buttonAt, eventPoint, moveCursor, panelPointAt } from './input.js';
+import { buttonAt, eventPoint, moveCursor, onWipeHandle, panelPointAt, wipePositionAt } from './input.js';
 import { initAudio, playClickSound, playFindSound, playLoseSound, playMissSound, playWinSound } from './audio.js';
 import { shotParams, stageCoverRun, stageShot } from './shots.js';
 
@@ -17,11 +17,11 @@ const statusLine = document.getElementById('status');
 export function loadProgress() {
   const fallback = { stars: SCENES.map(() => 0), best: SCENES.map(() => 0), unlocked: 0, achievements: [] };
   try {
-    const raw = window.localStorage.getItem('doppel-dioramas-progress');
+    const raw = window.localStorage.getItem('postcard-twins-progress');
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     const merged = { ...fallback, ...parsed };
-    // Pad saves from the twelve-world edition up to eighteen worlds.
+    // Pad older saves up to twenty postcards.
     merged.stars = SCENES.map((_, i) => merged.stars[i] || 0);
     merged.best = SCENES.map((_, i) => merged.best[i] || 0);
     merged.unlocked = Math.min(SCENES.length - 1, merged.unlocked || 0);
@@ -34,7 +34,7 @@ export function loadProgress() {
 /** Save campaign progress, tolerating storage that refuses. */
 export function saveProgress(progress) {
   try {
-    window.localStorage.setItem('doppel-dioramas-progress', JSON.stringify(progress));
+    window.localStorage.setItem('postcard-twins-progress', JSON.stringify(progress));
   } catch {
     // Progress simply lasts for this visit.
   }
@@ -50,12 +50,15 @@ export function createGame() {
     sceneIndex: Math.min(progress.unlocked, SCENES.length - 1),
     dailyDay: 16,
     scene: buildScene(0),
-    coverScene: buildScene(5),
+    coverScene: buildScene(0),
     coverRun: null,
     coverFreshId: -1,
     run: null,
     flicker: false,
     flickerHeld: false,
+    wipeOn: false,
+    wipeX: 0.5,
+    draggingWipe: false,
     lens: false,
     keyboardCursor: false,
     cursor: { x: 280, y: 220 },
@@ -93,6 +96,8 @@ export function startRun() {
   game.particles = [];
   game.floatTexts = [];
   game.flicker = false;
+  game.wipeOn = false;
+  game.wipeX = 0.5;
   game.screen = 'play';
   announce(`${game.scene.theme.name}: find ${game.scene.diffs.length} differences.`, 150);
 }
@@ -131,7 +136,7 @@ export function settleRun() {
   }
   saveProgress(game.progress);
   if (run.won) playWinSound(); else playLoseSound();
-  announce(run.won ? `World cleared! Score ${run.score}.` : 'Time up!');
+  announce(run.won ? `Postcard complete! Score ${run.score}.` : 'Time up!');
   game.screen = 'win';
 }
 
@@ -153,7 +158,7 @@ export function tapPanel(x, y) {
         game.sceneIndex = (game.sceneIndex + 1) % SCENES.length;
         startRun();
         game.run.timeLeftTicks = carried;
-        announce(`Blitz world cleared! +10s · ${game.blitzCleared} worlds down.`, 150);
+        announce(`Blitz postcard cleared! +10s · ${game.blitzCleared} postcards down.`, 150);
         return;
       }
       settleRun();
@@ -191,7 +196,12 @@ export function handleAction(button) {
   if (action === 'cover') game.screen = 'cover';
   if (action === 'level') { game.sceneIndex = value; game.mode = 'campaign'; startRun(); }
   if (action === 'hint') spendHint(value);
-  if (action === 'flicker') game.flicker = !game.flicker;
+  if (action === 'flicker') { game.flicker = !game.flicker; if (game.flicker) game.wipeOn = false; }
+  if (action === 'wipe') {
+    game.wipeOn = !game.wipeOn;
+    if (game.wipeOn) { game.flicker = false; if (game.run) game.run.wipeUsed = true; }
+    announce(game.wipeOn ? 'Wipe-Compare on: drag the slider to split A and B.' : 'Wipe-Compare off.', 130);
+  }
   if (action === 'lens') game.lens = !game.lens;
   if (action === 'pause') game.screen = 'pause';
   if (action === 'resume') game.screen = 'play';
@@ -212,6 +222,12 @@ export function onPointerDown(event) {
     handleAction(button);
     return;
   }
+  if (game.screen === 'play' && onWipeHandle(game, point.x, point.y)) {
+    game.draggingWipe = true;
+    const pos = wipePositionAt(game, point.x, point.y);
+    if (pos !== null) game.wipeX = pos;
+    return;
+  }
   if (game.screen === 'play') {
     const panel = panelPointAt(game, point.x, point.y);
     if (panel) {
@@ -221,14 +237,24 @@ export function onPointerDown(event) {
   }
 }
 
-/** Pointer move: the sync lens and keyboard cursor follow. */
+/** Pointer move: the wipe slider, sync lens and keyboard cursor follow. */
 export function onPointerMove(event) {
   const point = eventPoint(canvas, event);
+  if (game.draggingWipe) {
+    const pos = wipePositionAt(game, point.x, point.y);
+    if (pos !== null) game.wipeX = pos;
+    return;
+  }
   const panel = panelPointAt(game, point.x, point.y);
   if (panel) {
     game.cursor = { x: panel.x, y: panel.y };
     game.keyboardCursor = false;
   }
+}
+
+/** Pointer release: the wipe drag ends. */
+export function onPointerUp() {
+  game.draggingWipe = false;
 }
 
 /** Keyboard controls for the whole game. */
@@ -257,6 +283,9 @@ export function onKeyDown(event) {
   else if (key === 'ArrowDown') moveCursor(game, 0, step);
   else if (key === 'Enter') tapPanel(game.cursor.x, game.cursor.y);
   else if (key === ' ' || key.toLowerCase() === 'f') { game.flickerHeld = true; game.flicker = true; event.preventDefault(); }
+  else if (key.toLowerCase() === 'w') handleAction({ action: 'wipe' });
+  else if (key === '[') { game.wipeX = Math.max(0.04, game.wipeX - 0.05); if (game.run) game.run.wipeUsed = true; }
+  else if (key === ']') { game.wipeX = Math.min(0.96, game.wipeX + 0.05); if (game.run) game.run.wipeUsed = true; }
   else if (key.toLowerCase() === 'h') spendHint('pulse');
   else if (key.toLowerCase() === 'r') spendHint('reveal');
   else if (key.toLowerCase() === 't') spendHint('freeze');
@@ -309,8 +338,9 @@ if (staged) stageShot(game, staged);
 
 canvas.addEventListener('pointerdown', onPointerDown);
 canvas.addEventListener('pointermove', onPointerMove);
+canvas.addEventListener('pointerup', onPointerUp);
 canvas.addEventListener('touchstart', onPointerDown, { passive: true });
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
-announce('Doppel Dioramas II: spot the differences across 18 layered worlds.');
+announce('Postcard Twins: spot the differences across 20 giant postcards.');
 requestAnimationFrame(loop);

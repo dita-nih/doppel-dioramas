@@ -1,4 +1,4 @@
-// Seeded randomness for Doppel Dioramas: every scene is built from a fixed seed,
+// Seeded randomness for Postcard Twins: every scene is built from a fixed seed,
 // so the two panels, the tests and the screenshots always agree byte for byte.
 
 /** Hash a string or number seed into a 32-bit integer. */
