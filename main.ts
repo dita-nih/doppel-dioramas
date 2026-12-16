@@ -1,6 +1,7 @@
-// Doppel Dioramas hand-in program (Node 22, standard library only).
+// Doppel Dioramas II hand-in program (Node 22, standard library only).
 // Copies game/ and screenshots/ beside this file into the output directory and
 // writes dossier.json with buildDossier from the vendored make.fun library.
+// Edition II ships eighteen layered worlds; the hand-in contract is unchanged.
 // Every step is guarded: a failed copy is retried per file, the dossier is
 // built from whatever landed, and the final pass guarantees the three outputs
 // exist before the program ends. Two runs write identical bytes.
@@ -12,6 +13,9 @@ import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-g
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// Dossier caps for the hand-in. Edition II adds mutations.js, worldmap.js
+// and journal.js beside the original modules; the caps are unchanged and
+// the test suite proves the enlarged source still fits inside them.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
