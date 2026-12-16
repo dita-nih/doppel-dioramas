@@ -2,10 +2,10 @@
 // routes input to the rules in state.js and paints through screens.js.
 import { buildScene, SCENES } from './scenes.js';
 import { BLITZ_CLEAR_BONUS_TICKS, achievementsFor, createRun, dailySceneIndex, starsFor, tickRun, markAt, useHint } from './state.js';
-import { VIEW_H, VIEW_W, drawCover, drawHelp, drawMap, drawPause, drawPlay, drawWin } from './screens.js';
+import { VIEW_H, VIEW_W, drawCover, drawHelp, drawJournal, drawMap, drawPause, drawPlay, drawWin } from './screens.js';
 import { buttonAt, eventPoint, moveCursor, panelPointAt } from './input.js';
 import { initAudio, playClickSound, playFindSound, playLoseSound, playMissSound, playWinSound } from './audio.js';
-import { shotParams, stageShot } from './shots.js';
+import { shotParams, stageCoverRun, stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -20,7 +20,12 @@ export function loadProgress() {
     const raw = window.localStorage.getItem('doppel-dioramas-progress');
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    return { ...fallback, ...parsed };
+    const merged = { ...fallback, ...parsed };
+    // Pad saves from the twelve-world edition up to eighteen worlds.
+    merged.stars = SCENES.map((_, i) => merged.stars[i] || 0);
+    merged.best = SCENES.map((_, i) => merged.best[i] || 0);
+    merged.unlocked = Math.min(SCENES.length - 1, merged.unlocked || 0);
+    return merged;
   } catch {
     return fallback;
   }
@@ -45,7 +50,9 @@ export function createGame() {
     sceneIndex: Math.min(progress.unlocked, SCENES.length - 1),
     dailyDay: 16,
     scene: buildScene(0),
-    coverScene: buildScene(0),
+    coverScene: buildScene(5),
+    coverRun: null,
+    coverFreshId: -1,
     run: null,
     flicker: false,
     flickerHeld: false,
@@ -56,6 +63,7 @@ export function createGame() {
     missMark: null,
     message: null,
     particles: [],
+    floatTexts: [],
     buttons: [],
     progress,
     lastStars: 0,
@@ -67,6 +75,7 @@ export function createGame() {
 
 const game = createGame();
 game.run = createRun(game.scene, game.mode, game.sceneIndex);
+stageCoverRun(game);
 
 /** Announce a line to screen readers and the message banner. */
 export function announce(text, bannerTicks) {
@@ -82,6 +91,7 @@ export function startRun() {
   game.freshId = -1;
   game.missMark = null;
   game.particles = [];
+  game.floatTexts = [];
   game.flicker = false;
   game.screen = 'play';
   announce(`${game.scene.theme.name}: find ${game.scene.diffs.length} differences.`, 150);
@@ -90,12 +100,12 @@ export function startRun() {
 /** Sparkle burst at a panel point, mirrored on both panels. */
 export function burstParticles(x, y) {
   const colors = ['#ffd166', '#06d6a0', '#4cc9f0', '#ef476f', '#ffffff'];
-  for (let i = 0; i < 14; i += 1) {
-    const angle = (i / 14) * Math.PI * 2;
+  for (let i = 0; i < 18; i += 1) {
+    const angle = (i / 18) * Math.PI * 2;
     game.particles.push({
-      x, y: y - 12,
-      vx: Math.cos(angle) * (1.4 + (i % 3) * 0.5),
-      vy: Math.sin(angle) * 1.6 - 0.8,
+      x, y: y - 16,
+      vx: Math.cos(angle) * (1.6 + (i % 3) * 0.6),
+      vy: Math.sin(angle) * 1.8 - 0.9,
       age: 0,
       color: colors[i % colors.length],
     });
@@ -133,6 +143,7 @@ export function tapPanel(x, y) {
     game.freshId = result.diffId;
     const diff = game.scene.diffs[result.diffId];
     burstParticles(diff.x, diff.y);
+    game.floatTexts.push({ text: `FOUND +${result.gained}`, x: diff.x, y: diff.y - 34, age: 0 });
     playFindSound(result.combo);
     announce(`Found! +${result.gained} · ${game.run.found.length - game.run.foundCount} left.`, 110);
     if (game.run.finished) {
@@ -175,6 +186,7 @@ export function handleAction(button) {
   if (action === 'mode') { game.mode = value; announce(`${value} mode selected.`); }
   if (action === 'play') startRun();
   if (action === 'map') game.screen = 'map';
+  if (action === 'journal') game.screen = 'journal';
   if (action === 'help') game.screen = 'help';
   if (action === 'cover') game.screen = 'cover';
   if (action === 'level') { game.sceneIndex = value; game.mode = 'campaign'; startRun(); }
@@ -266,6 +278,8 @@ export function stepGame() {
   game.tick += 1;
   for (const particle of game.particles) particle.age += 1;
   game.particles = game.particles.filter((p) => p.age < 40);
+  for (const float of game.floatTexts) float.age += 1;
+  game.floatTexts = game.floatTexts.filter((f) => f.age < 70);
   if (game.screen === 'play' && game.run && !game.run.finished) {
     const event = tickRun(game.run);
     if (event === 'timeout') settleRun();
@@ -276,6 +290,7 @@ export function stepGame() {
 export function renderGame() {
   if (game.screen === 'cover') game.buttons = drawCover(ctx, game);
   else if (game.screen === 'map') game.buttons = drawMap(ctx, game);
+  else if (game.screen === 'journal') game.buttons = drawJournal(ctx, game);
   else if (game.screen === 'help') game.buttons = drawHelp(ctx, game);
   else if (game.screen === 'pause') game.buttons = drawPause(ctx, game);
   else if (game.screen === 'win') game.buttons = drawWin(ctx, game);
@@ -297,5 +312,5 @@ canvas.addEventListener('pointermove', onPointerMove);
 canvas.addEventListener('touchstart', onPointerDown, { passive: true });
 window.addEventListener('keydown', onKeyDown);
 window.addEventListener('keyup', onKeyUp);
-announce('Doppel Dioramas: spot the differences across 12 isometric worlds.');
+announce('Doppel Dioramas II: spot the differences across 18 layered worlds.');
 requestAnimationFrame(loop);

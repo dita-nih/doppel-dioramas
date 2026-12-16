@@ -10,11 +10,11 @@ export const BLITZ_CLEAR_BONUS_TICKS = 10 * TICKS_PER_SECOND;
 
 /** Daily mode: the seed day (1-30) also picks which world is on duty. */
 export function dailySceneIndex(day) {
-  return ((Math.max(1, Math.min(30, day)) - 1) % 12);
+  return ((Math.max(1, Math.min(30, day)) - 1) % 18);
 }
 
 export const MODES = [
-  { id: 'campaign', name: 'Campaign', blurb: '12 worlds, stars & unlocks' },
+  { id: 'campaign', name: 'Campaign', blurb: '18 worlds, 54 stars & unlocks' },
   { id: 'blitz', name: 'Blitz 90', blurb: '90 seconds, world after world' },
   { id: 'zen', name: 'Zen', blurb: 'No timer, pure hunting' },
   { id: 'daily', name: 'Daily Seed', blurb: 'A fresh layout for days 1-30' },
@@ -178,6 +178,8 @@ export function achievementsFor(run) {
   if (run.won && run.beatChallenge) earned.push('speedster');
   if (run.bestStreak >= 6) earned.push('combo-king');
   if (run.won && run.mode === 'blitz') earned.push('blitz-runner');
+  if (run.won && run.sceneIndex >= 16) earned.push('sneaky-master');
+  if (run.won && run.foundCount >= 14) earned.push('deep-hunter');
   return earned;
 }
 
@@ -187,5 +189,7 @@ export const ACHIEVEMENTS = [
   { id: 'speedster', name: 'Speedster', blurb: 'Beat a level challenge target' },
   { id: 'combo-king', name: 'Combo King', blurb: 'Chain six fast finds' },
   { id: 'blitz-runner', name: 'Blitz Runner', blurb: 'Clear a world in Blitz 90' },
-  { id: 'world-tour', name: 'World Tour', blurb: 'Clear all twelve dioramas' },
+  { id: 'sneaky-master', name: 'Sneaky Master', blurb: 'Clear a Sneaky-5 world' },
+  { id: 'deep-hunter', name: 'Deep Hunter', blurb: 'Find 14 differences in one hunt' },
+  { id: 'world-tour', name: 'World Tour', blurb: 'Clear all eighteen dioramas' },
 ];
